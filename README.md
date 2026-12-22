@@ -86,6 +86,7 @@ A skill is a procedure any session can follow. An agent is a separate role with 
 |---|---|
 | [`bolt`](.ai/agents/bolt.md) | Finds and implements one small, measurable performance improvement, then opens a PR |
 | [`palette`](.ai/agents/palette.md) | Finds and implements one small usability or accessibility improvement, then opens a PR |
+| [`sentinel`](.ai/agents/sentinel.md) | Finds and fixes one small security issue, or adds one enhancement, then opens a PR |
 
 Start it by name, for example "Use the bolt agent on this repo", or pick it in the agent list in Copilot or Kiro. Each agent keeps its learnings in `.jules/<agent>.md` in the target repo.
 

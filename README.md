@@ -1,49 +1,86 @@
 # odin-ai-playbook
 
-Reusable playbook for:
+Reusable AI instructions and skills to install into your repositories:
+
 - GitHub Copilot repository instructions (`.github/`)
-- AWS Kiro steering + settings (`.kiro/`)
-- Reusable skills library (`.ai/skills/`) — inspired by [anthropics/skills](https://github.com/anthropics/skills)
+- AWS Kiro steering and MCP settings (`.kiro/`)
+- A library of [Agent Skills](https://agentskills.io) for GitHub Copilot, Claude Code, and Kiro
 
-## Skills library
+## Install into a target repository
 
-The skills library provides 10 production-ready AI skills for common engineering tasks. Each skill lives in `.ai/skills/<name>/SKILL.md` and follows the [Open Agent Skills](https://openagentskills.dev) convention.
+Run the installer from the root of the target repo.
 
-| Skill | Description |
-|---|---|
-| `code-review` | Review PRs/diffs for correctness, security, tests, and maintainability |
-| `debugging` | Systematic root-cause analysis for bugs and errors |
-| `testing` | Design and generate test suites (unit, integration, E2E) |
-| `refactoring` | Improve code structure without changing observable behaviour |
-| `cicd-troubleshooting` | Diagnose and fix broken CI/CD pipelines |
-| `security-review` | OWASP-aligned security audit of code and config |
-| `api-design` | Design or review REST/GraphQL/gRPC APIs |
-| `incident-response` | Triage, contain, resolve, and document production incidents |
-| `terraform-iac-review` | Review Terraform modules for security and best practices |
-| `docker-container-hardening` | Audit and harden Dockerfiles and container runtime config |
+macOS / Linux:
 
-See [`.ai/skills/README.md`](.ai/skills/README.md) for the full authoring guide, usage instructions, and references.
-
-## Install into a target repository (recommended)
-
-### macOS / Linux (bash)
 ```bash
-# from your target repo root
-bash /path/to/odin-ai-playbook/scripts/install.sh --package all --force
+bash /path/to/odin-ai-playbook/scripts/install.sh --package all
 ```
 
-### Windows (PowerShell)
+Windows (PowerShell):
+
 ```powershell
-# from your target repo root
-powershell -ExecutionPolicy Bypass -File C:\path\to\odin-ai-playbook\scripts\install.ps1 -Package all -Force
+powershell -ExecutionPolicy Bypass -File C:\path\to\odin-ai-playbook\scripts\install.ps1 -Package all
 ```
 
-## What gets installed (package=all)
-- `.github/copilot-instructions.md`
-- `.kiro/steering/*.md`
-- `.kiro/settings/mcp.json`
-- `.ai/skills/*/SKILL.md`
+Then fill in `.kiro/steering/project.md`. It is a template, and Kiro reads it in every session.
 
-## Notes
-- Installer defaults to overwrite when `--force` / `-Force` is set.
-- If you want profiles later (backend/frontend/infra), add more folders under `packages/`.
+### What gets installed
+
+| Path | Read by | On update |
+|---|---|---|
+| `.github/copilot-instructions.md` | GitHub Copilot | Overwritten with `--force` |
+| `.kiro/steering/architecture.md`, `coding.md` | Kiro | Overwritten with `--force` |
+| `.kiro/steering/project.md` | Kiro | Never overwritten; yours to edit |
+| `.kiro/settings/mcp.json` | Kiro | Never overwritten; yours to edit |
+| `.claude/skills/` | GitHub Copilot, Claude Code | Overwritten with `--force` |
+| `.kiro/skills/` | Kiro | Overwritten with `--force` |
+
+The MCP servers need `npx` (Node.js) and `uvx` ([uv](https://docs.astral.sh/uv/)) on your machine.
+
+### Update an existing installation
+
+Existing files are skipped by default. To take the latest version, commit your work, run the installer again with `--force` (`-Force` on Windows), and review the result with `git diff`.
+
+If you installed an earlier version of this playbook:
+
+- **Fix `.kiro/settings/mcp.json` by hand.** The old `filesystem` entry runs `uvx mcp-server-filesystem@0.6.2`, a package that does not exist on PyPI. Replace it with the entry in [`packages/all/.kiro/settings/mcp.json`](packages/all/.kiro/settings/mcp.json).
+- **Delete `.ai/skills/`** from the target repo. Agents do not scan that folder; skills now go to `.claude/skills/` and `.kiro/skills/`.
+
+## Skills
+
+| Skill | What it does |
+|---|---|
+| [`code-review`](.ai/skills/code-review/SKILL.md) | Review PRs and diffs for correctness, security, tests, and maintainability |
+| [`debugging`](.ai/skills/debugging/SKILL.md) | Find the root cause of a bug and apply a minimal, verified fix |
+| [`testing`](.ai/skills/testing/SKILL.md) | Design and write unit, integration, and E2E tests |
+| [`refactoring`](.ai/skills/refactoring/SKILL.md) | Improve code structure without changing behaviour |
+| [`cicd-troubleshooting`](.ai/skills/cicd-troubleshooting/SKILL.md) | Diagnose and fix failing CI/CD pipelines |
+| [`security-review`](.ai/skills/security-review/SKILL.md) | OWASP-aligned security audit of code and config |
+| [`api-design`](.ai/skills/api-design/SKILL.md) | Design or review REST, GraphQL, and gRPC APIs |
+| [`incident-response`](.ai/skills/incident-response/SKILL.md) | Triage, contain, and document production incidents |
+| [`terraform-iac-review`](.ai/skills/terraform-iac-review/SKILL.md) | Review Terraform code and plans for safety and security |
+| [`docker-container-hardening`](.ai/skills/docker-container-hardening/SKILL.md) | Audit and harden Dockerfiles and container runtime config |
+| [`dotnet-upgrade`](.ai/skills/dotnet-upgrade/SKILL.md) | Upgrade a .NET solution to .NET 10 |
+| [`architecture-review`](.ai/skills/architecture-review/SKILL.md) | Review an architecture for scalability, resilience, and readiness |
+| [`performance-profiling`](.ai/skills/performance-profiling/SKILL.md) | Find and fix bottlenecks using measurements |
+| [`observability-review`](.ai/skills/observability-review/SKILL.md) | Review logging, metrics, tracing, and alerting |
+| [`dependency-supply-chain-audit`](.ai/skills/dependency-supply-chain-audit/SKILL.md) | Audit dependencies for CVEs, pinning, licences, and supply-chain risk |
+| [`release-versioning-changelog`](.ai/skills/release-versioning-changelog/SKILL.md) | Choose a version, write the changelog, and tag a release |
+| [`documentation-adr-writer`](.ai/skills/documentation-adr-writer/SKILL.md) | Write READMEs, runbooks, and ADRs that match the code |
+| [`repo-onboarding-discovery`](.ai/skills/repo-onboarding-discovery/SKILL.md) | Map an unfamiliar repository |
+| [`data-sql-migration-review`](.ai/skills/data-sql-migration-review/SKILL.md) | Review queries, migrations, locking, and rollback plans |
+
+Agents choose a skill from its `description`, so no extra wiring is needed. You can also name one: "Use the `security-review` skill on `src/auth/`."
+
+See [`.ai/skills/README.md`](.ai/skills/README.md) to write or change a skill.
+
+## Development
+
+`.ai/skills/` is the only place to edit skills; the installer makes the copies. Check your changes with:
+
+```bash
+python3 scripts/validate.py
+bash scripts/test-install.sh
+```
+
+To add a profile (backend, frontend, infra), create another folder under `packages/`.

@@ -16,16 +16,14 @@ These guidelines describe the preferred architectural patterns for this project.
 ## Layered Structure (recommended)
 
 ```
-Handler / Controller   ← HTTP, CLI, event triggers
-       ↓
-   Use Cases           ← Business logic, orchestration
-       ↓
-  Domain Models        ← Pure value objects, entities, rules
-       ↓
-  Repositories / Gateways  ← Database, external APIs, file system
+Handler / Controller       ← HTTP, CLI, event triggers
+       ↓ calls
+   Use Cases               ← Orchestration; defines the interfaces it needs
+       ↓ uses                      ↑ implements
+  Domain Models            Repositories / Gateways  ← Database, external APIs, files
 ```
 
-Each layer depends only on layers below it; inner layers have no knowledge of outer layers.
+Dependencies point towards the domain. Domain models import nothing from the other layers. Repositories and gateways implement interfaces owned by the use cases, and are injected at start-up.
 
 ## AWS Integration Patterns
 

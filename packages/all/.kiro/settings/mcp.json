@@ -1,12 +1,9 @@
 {
   "mcpServers": {
     "filesystem": {
-      "command": "uvx",
-      "args": ["mcp-server-filesystem@0.6.2", "."],
-      "env": {
-        "FASTMCP_LOG_LEVEL": "ERROR"
-      },
-      "autoApprove": ["read_file", "list_directory"],
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.5.0", "."],
+      "autoApprove": ["read_text_file", "list_directory"],
       "disabled": false
     },
     "aws-docs": {

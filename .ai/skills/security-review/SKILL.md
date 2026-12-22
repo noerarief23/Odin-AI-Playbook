@@ -1,100 +1,59 @@
 ---
 name: security-review
-description: Audit code, configuration, and dependencies for security vulnerabilities using an OWASP-aligned checklist; produce prioritised findings with remediation guidance.
-tags: [security, owasp, audit, vulnerabilities]
-version: 1.0.0
+description: Audit code and configuration for security vulnerabilities, following the OWASP Top 10, with prioritised findings and fixes. Use when a change touches authentication, authorisation, user input, file uploads, payments, or secrets, or when asked for a security audit.
 ---
 
 # Security Review
 
-## When to use
-- Before merging a PR that touches authentication, authorisation, or data handling.
-- Auditing a new service or module for security weaknesses.
-- Reviewing infrastructure config (Dockerfiles, IaC, CI/CD) for hardening gaps.
-- Running a periodic security sweep on an existing codebase.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `code` | ✅ | Files, diff, or service to review |
-| `context` | optional | Architecture notes, threat model, or data classification |
-| `focus` | optional | Specific area (e.g. `auth`, `api`, `infra`, `dependencies`) |
-
 ## Procedure
 
-1. **Map the attack surface** — Identify all entry points: HTTP endpoints, message queue consumers, CLI args, file uploads, webhooks, and admin interfaces.
-2. **Check authentication & authorisation** — Verify tokens are validated on every request, sessions expire, roles/scopes are enforced, and privilege escalation is prevented.
-3. **Check input validation & injection** — Screen for SQL injection, command injection, LDAP injection, XSS (reflected, stored, DOM), SSRF, and path traversal.
-4. **Check secrets management** — Ensure no credentials, API keys, or tokens are hard-coded. Confirm secrets are loaded from environment variables or a secrets manager.
-5. **Check dependency vulnerabilities** — Note any known-vulnerable versions (flag for scanning with `npm audit`, `pip-audit`, `govulncheck`, or `dotnet list package --vulnerable`).
-6. **Check error handling & information leakage** — Ensure stack traces, DB errors, and internal paths are not exposed to end users.
-7. **Check encryption & transport security** — Confirm TLS is enforced, certificates are validated, and sensitive data at rest is encrypted.
-8. **Check logging & monitoring** — Confirm security events (failed logins, permission denials) are logged without including sensitive data (passwords, tokens).
-9. **Check rate limiting & DoS protection** — Verify expensive endpoints have rate limits or authentication gates.
-10. **Assign severity** — Use CVSS-inspired levels: `critical`, `high`, `medium`, `low`, `informational`.
-11. **Produce the report** in the format below.
+1. Map the entry points: HTTP routes, webhooks, queue consumers, file uploads, CLI arguments, admin pages.
+2. For each one, follow untrusted input to where it is used.
+3. Check, roughly in order of how often it goes wrong:
+   - **Authorisation**: can a user read or change another user's or tenant's records by changing an ID? Is the check on the server?
+   - **Authentication**: token signature, algorithm, expiry, and audience are verified. Sessions end on logout and password change.
+   - **Injection**: SQL, shell, template, path traversal, XSS, and SSRF, including cloud metadata addresses.
+   - **Mass assignment**: can a request set fields such as `role` or `isAdmin`?
+   - **Secrets**: in code, config, logs, client bundles, or git history.
+   - **Webhooks**: signature verified, and replays rejected.
+   - **Abuse**: rate limits on login, password reset, and expensive endpoints.
+   - **Data exposure**: stack traces and unneeded fields in responses.
+4. Confirm each finding by tracing the full path from input to impact. Check that middleware or the framework does not already handle it.
+5. Scan dependencies with `dependency-supply-chain-audit`.
+
+Severity follows exploitability and impact: `critical` is exploitable remotely with serious impact and little or no access, `high` needs an account or specific conditions, then `medium` and `low`.
 
 ## Output format
 
-````
+```
 ## Attack surface
-<Bullet list of entry points identified>
+- <Entry point>: <who can reach it>
 
 ## Findings
+### Critical / High / Medium / Low
+- **[File:line]** <Vulnerability>. **Attack**: <request or steps and result>. **Fix**: <change>.
 
-### Critical
-- **[File:line]** <Vulnerability>. **Remediation**: <specific fix>.
-
-### High
-- **[File:line]** <Vulnerability>. **Remediation**: <specific fix>.
-
-### Medium / Low / Informational
-- **[File:line]** <Issue>. **Remediation**: <guidance>.
-
-## Dependency audit command
-```bash
-<command to run dependency vulnerability scan>
+## Not reviewed
+- <Area, and why>
 ```
-````
 
 ## Common pitfalls
-- Do not mark all findings as `critical`; calibrate to actual exploitability and impact.
-- Security review is not a substitute for automated SAST/DAST scanning; recommend both.
-- For missing auth checks, always verify at the framework/middleware level, not just at the handler level.
-- When secrets are found in code, treat it as a `critical` finding and recommend immediate rotation regardless of whether the code is public.
+- A committed secret is compromised even in a private repo. Recommend rotation first, removal second. Never repeat the value in the report.
+- Do not test against production or third-party systems without explicit permission.
+- "No findings" means none found in the reviewed scope, not that the code is secure.
 
-## Examples
-
-### Example 1 — Hard-coded secret
+## Example
 
 **Input**:
-```python
-AWS_SECRET_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-```
-
-**Output**:
-```
-### Critical
-- **config.py:14** Hard-coded AWS secret key. This credential must be considered compromised.
-  **Remediation**: Remove immediately, rotate the key in AWS IAM, and load from environment variable:
-  `AWS_SECRET_KEY = os.environ["AWS_SECRET_KEY"]`
-```
-
-### Example 2 — Missing authorisation check
-
-**Input** (Express route):
 ```typescript
-router.delete('/users/:id', async (req, res) => {
-  await db.users.delete(req.params.id);
-  res.sendStatus(204);
+router.get('/invoices/:id', requireAuth, async (req, res) => {
+  res.json(await db.invoices.findById(req.params.id));
 });
 ```
 
 **Output**:
 ```
 ### High
-- **routes/users.ts:5** No authentication or authorisation on DELETE /users/:id. Any unauthenticated caller can delete any user.
-  **Remediation**: Add auth middleware and verify the caller has admin role or owns the resource:
-  `router.delete('/users/:id', requireAuth, requireRole('admin'), async (req, res) => { ... })`
+- **routes/invoices.ts:1** Missing object-level authorisation. **Attack**: any logged-in user requests `/invoices/<other id>` and reads another customer's invoice.
+  **Fix**: filter by owner, `findOne({ id: req.params.id, customerId: req.user.customerId })`, and return `404` when nothing matches.
 ```

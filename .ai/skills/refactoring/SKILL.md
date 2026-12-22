@@ -1,72 +1,44 @@
 ---
 name: refactoring
-description: Improve the internal structure of code — readability, modularity, duplication, and naming — without changing observable behaviour; validate each step with tests.
-tags: [refactoring, clean-code, maintainability]
-version: 1.0.0
+description: Improve the structure of existing code (duplication, long functions, naming, coupling) without changing its behaviour. Use when asked to refactor, clean up, simplify, extract, rename, or reorganise code, or to prepare code for a new feature.
 ---
 
 # Refactoring
 
-## When to use
-- Code is hard to read or understand.
-- Functions are too long (> 40 lines) or do more than one thing.
-- Significant duplication exists across the codebase.
-- Naming is unclear or misleading.
-- A new feature would be easier to add after structural cleanup.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `code` | ✅ | File(s) or function(s) to refactor |
-| `goal` | optional | Specific refactoring objective (e.g. `extract function`, `reduce duplication`, `rename`) |
-| `tests` | optional | Existing test file(s) used to verify behaviour is preserved |
-
 ## Procedure
 
-1. **Understand current behaviour** — Read the code; note what it does, its inputs, and its outputs.
-2. **Run existing tests** — Confirm all tests pass *before* any change. If tests are missing, generate them first (use the `testing` skill).
-3. **Identify refactoring targets** — List specific smells: long method, duplicate code, magic numbers, large class, data clumps, feature envy, etc.
-4. **Choose refactoring type** — Pick the appropriate technique for each target:
-   - *Extract Function/Method* — move a block into a named function.
-   - *Rename* — give variables, functions, and classes clearer names.
-   - *Inline Variable* — remove an unnecessary intermediate variable.
-   - *Replace Magic Number with Named Constant*.
-   - *Introduce Parameter Object* — group related parameters into a struct/object.
-   - *Split Function* — break a function that does two things into two functions.
-   - *Move Function* — relocate a function to the module that owns its data.
-5. **Apply one refactoring at a time** — Make the smallest possible change, then verify tests pass before the next change.
-6. **Preserve public API** — Do not change function signatures, exported names, or module paths unless explicitly asked.
-7. **Update tests and docs** — If names changed, update all references including tests, README, and inline comments.
-8. **Produce before/after diff** — Show what changed and why.
+1. Run the existing tests. If they fail, stop and report it.
+2. If the code has no tests, first write tests that capture what it does **now**, including behaviour that looks wrong.
+3. List the problems worth fixing and what each one costs, such as "this rule is duplicated in three places". Skip changes that are only a matter of taste.
+4. Make one change at a time and run the tests after each.
+5. Find every use before renaming or moving something, including strings, config, reflection, templates, and docs that a compiler will not check.
+6. Report bugs you find separately. Do not fix them inside the refactoring.
 
 ## Output format
 
-```
-## Targets identified
-<Numbered list of code smells found>
+````
+## Problems addressed
+1. **[File:line]** <Problem and its cost>
 
-## Refactored code
+## Changes
 ```diff
-<before/after diff or complete refactored file>
+<diff>
 ```
-
-## Changes explained
-<Brief explanation of each change and the smell it fixes>
 
 ## Verification
-<Test command to run to confirm behaviour is unchanged>
-```
+<Test command and result, before and after>
+
+## Noticed but not changed
+- <Bug or risk outside the scope>
+````
 
 ## Common pitfalls
-- Never refactor and add a feature in the same commit/PR; keep them separate.
-- If no tests exist, write them first — refactoring without tests risks silent breakage.
-- Do not rename public API symbols without checking all callers across the entire repo.
-- Avoid over-engineering: a simple function does not need to become a strategy pattern.
+- Keep public signatures, exported names, error types, and log formats unless told otherwise. Callers and alerts may depend on them.
+- Similar code is not always duplicate code. Merge it only if it changes for the same reason.
+- "Simplified" arithmetic can change results: `total + total * 0.1` and `total * 1.1` can differ in floating point.
+- Keep refactoring and feature work in separate commits.
 
-## Examples
-
-### Example 1 — Extract Function (Python)
+## Example
 
 **Before**:
 ```python
@@ -83,25 +55,20 @@ def process_order(order):
 
 **After**:
 ```python
-def _calculate_subtotal(items: list) -> float:
-    return sum(-i["amount"] if i["type"] == "discount" else i["amount"] for i in items)
+TAX_RATE = 0.1
 
-def process_order(order: dict) -> float:
-    subtotal = _calculate_subtotal(order["items"])
-    return subtotal * 1.1
+def _subtotal(items):
+    total = 0
+    for item in items:
+        if item["type"] == "discount":
+            total -= item["amount"]
+        else:
+            total += item["amount"]
+    return total
+
+def process_order(order):
+    subtotal = _subtotal(order["items"])
+    return subtotal + subtotal * TAX_RATE
 ```
 
-**Explanation**: Extracted subtotal calculation into `_calculate_subtotal`; replaced magic number `0.1` with inline multiplication for clarity.
-
-### Example 2 — Replace Magic Number (TypeScript)
-
-**Before**:
-```typescript
-if (password.length < 8) throw new Error('Too short');
-```
-
-**After**:
-```typescript
-const MIN_PASSWORD_LENGTH = 8;
-if (password.length < MIN_PASSWORD_LENGTH) throw new Error('Too short');
-```
+The subtotal can now be tested on its own, the tax rate has a name, and the arithmetic is unchanged.

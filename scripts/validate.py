@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the playbook: skills, Markdown fences and links, README table, JSON.
+"""Validate the playbook: skills, agents, Markdown fences and links, README, JSON.
 
 Usage: python3 scripts/validate.py [playbook root]
 
@@ -63,6 +63,11 @@ def check_skill(folder):
     path = folder / "SKILL.md"
     if not path.is_file():
         return ["SKILL.md is missing"]
+    return check_definition(path, folder.name)
+
+
+def check_definition(path, expected_name):
+    """Check the frontmatter of a skill or agent file."""
     fields = parse_frontmatter(path.read_text(encoding="utf-8"))
     if fields is None:
         return ["frontmatter is missing"]
@@ -70,8 +75,8 @@ def check_skill(folder):
     problems = []
     name = fields.get("name", "")
     description = fields.get("description", "")
-    if name != folder.name:
-        problems.append(f"name '{name}' does not match the folder")
+    if name != expected_name:
+        problems.append(f"name '{name}' should be '{expected_name}'")
     if not NAME.fullmatch(name) or len(name) > 64:
         problems.append("name must be kebab-case, at most 64 characters")
     if not description:
@@ -79,11 +84,11 @@ def check_skill(folder):
     if len(description) > 1024:
         problems.append("description is longer than 1024 characters")
     if not re.search(r"\bUse (when|before)\b", description):
-        problems.append("description must say when to use the skill ('Use when ...')")
+        problems.append("description must say when to use it ('Use when ...')")
     if re.search(r": | #", description) and description[:1] not in "\"'":
         problems.append("description contains ': ' or ' #', which breaks YAML; quote it")
     for field in sorted(set(fields) - ALLOWED_FIELDS):
-        problems.append(f"'{field}' is not a field in the Agent Skills specification")
+        problems.append(f"field '{field}' is not allowed")
     return problems
 
 
@@ -94,6 +99,11 @@ def validate(root):
     for folder in skills:
         rel = folder.relative_to(root)
         problems += [f"{rel}: {p}" for p in check_skill(folder)]
+
+    agents = sorted((root / ".ai" / "agents").glob("*.md"))
+    for path in agents:
+        rel = path.relative_to(root)
+        problems += [f"{rel}: {p}" for p in check_definition(path, path.stem)]
 
     for path in sorted(root.rglob("*.md")):
         rel = path.relative_to(root)
@@ -109,10 +119,11 @@ def validate(root):
                 problems.append(f"{rel}: broken link {target}")
 
     readme = (root / "README.md").read_text(encoding="utf-8")
-    listed = set(re.findall(r"^\| \[`([a-z0-9-]+)`\]", readme, re.M))
-    actual = {p.name for p in skills}
-    problems += [f"README.md: skill '{s}' is not listed" for s in sorted(actual - listed)]
-    problems += [f"README.md: '{s}' does not exist" for s in sorted(listed - actual)]
+    # Rows that point to a missing file are caught by the link check above.
+    for path in [folder / "SKILL.md" for folder in skills] + agents:
+        rel = path.relative_to(root).as_posix()
+        if f"]({rel})" not in readme:
+            problems.append(f"README.md: {rel} is not listed")
 
     for path in sorted((root / "packages").rglob("*.json")):
         try:
@@ -120,15 +131,15 @@ def validate(root):
         except ValueError as error:
             problems.append(f"{path.relative_to(root)}: invalid JSON: {error}")
 
-    return len(skills), problems
+    return len(skills), len(agents), problems
 
 
 def main():
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent.parent
-    count, problems = validate(root.resolve())
+    skills, agents, problems = validate(root.resolve())
     for problem in problems:
         print(f"ERROR {problem}")
-    print(f"{count} skills checked, {len(problems)} problem(s)")
+    print(f"{skills} skills and {agents} agents checked, {len(problems)} problem(s)")
     return 1 if problems else 0
 
 

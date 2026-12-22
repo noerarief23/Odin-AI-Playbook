@@ -8,9 +8,9 @@
 #   -Force            Overwrite existing playbook files. Project-owned files
 #                     (see $ProjectOwned below) are never overwritten.
 #
-# Skills are always installed, whatever the package. Their single source is
-# .ai/skills/ in this repo; they are copied to the folders agents actually scan
-# (see $SkillTargets below).
+# Skills and agents are always installed, whatever the package. Their single
+# source is .ai/skills/ and .ai/agents/ in this repo; they are copied to the
+# folders each tool actually scans (see $SkillTargets and $AgentTargets below).
 #
 # Keep this file ASCII-only: Windows PowerShell 5.1 misreads UTF-8 without a BOM.
 
@@ -32,9 +32,17 @@ $ProjectOwned = @(
 # .claude/skills: GitHub Copilot and Claude Code. .kiro/skills: Kiro.
 $SkillTargets = @('.claude/skills', '.kiro/skills')
 
+# Folder and file extension for Claude Code, GitHub Copilot, and Kiro.
+$AgentTargets = @(
+    @{ Dir = '.claude/agents'; Extension = '.md' },
+    @{ Dir = '.github/agents'; Extension = '.agent.md' },
+    @{ Dir = '.kiro/agents'; Extension = '.md' }
+)
+
 $PlaybookRoot = Split-Path -Parent $PSScriptRoot
 $PackageDir   = Join-Path (Join-Path $PlaybookRoot 'packages') $Package
 $SkillsDir    = Join-Path (Join-Path $PlaybookRoot '.ai') 'skills'
+$AgentsDir    = Join-Path (Join-Path $PlaybookRoot '.ai') 'agents'
 $TargetDir    = (Get-Location).ProviderPath
 
 if (-not (Test-Path -LiteralPath $PackageDir -PathType Container)) {
@@ -80,6 +88,13 @@ foreach ($SkillTarget in $SkillTargets) {
         foreach ($Item in (Get-ChildItem -LiteralPath $SkillDir.FullName -Recurse -File -Force)) {
             Install-PlaybookFile $Item.FullName ("$SkillTarget/" + (Get-RelativePath $SkillsDir $Item.FullName))
         }
+    }
+}
+
+foreach ($AgentTarget in $AgentTargets) {
+    Write-Host "Installing agents into $($AgentTarget.Dir)/ ..."
+    foreach ($Item in (Get-ChildItem -LiteralPath $AgentsDir -Filter '*.md' -File)) {
+        Install-PlaybookFile $Item.FullName ($AgentTarget.Dir + '/' + $Item.BaseName + $AgentTarget.Extension)
     }
 }
 

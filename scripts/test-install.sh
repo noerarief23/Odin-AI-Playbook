@@ -39,6 +39,12 @@ for skills in .claude/skills .kiro/skills; do
   diff -r --exclude=README.md "$ROOT/.ai/skills" "$skills" || fail "$skills differs from the source"
   [[ ! -e "$skills/README.md" ]] || fail "$skills/README.md should not be installed"
 done
+for source in "$ROOT"/.ai/agents/*.md; do
+  agent="$(basename "$source" .md)"
+  for file in ".claude/agents/$agent.md" ".github/agents/$agent.agent.md" ".kiro/agents/$agent.md"; do
+    cmp "$source" "$file" || fail "$file differs from the source"
+  done
+done
 
 echo "2. Without force, existing files are kept"
 for file in "$INSTRUCTIONS" "$PROJECT" "$MCP"; do echo "LOCAL EDIT" > "$file"; done

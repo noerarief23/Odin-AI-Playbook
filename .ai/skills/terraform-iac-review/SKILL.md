@@ -1,114 +1,66 @@
 ---
 name: terraform-iac-review
-description: Review Terraform modules and configurations for correctness, security, cost, and adherence to IaC best practices; produce prioritised findings with remediation examples.
-tags: [terraform, iac, infrastructure, security, devops]
-version: 1.0.0
+description: Review Terraform or OpenTofu code and plans for security, unintended destroys, state safety, and version pinning. Use when reviewing .tf files or terraform plan output, before an apply, or when changing cloud infrastructure as code.
 ---
 
 # Terraform IaC Review
 
-## When to use
-- Reviewing a Terraform PR before applying to staging or production.
-- Auditing existing Terraform modules for security or compliance issues.
-- Onboarding infrastructure code to a new security baseline.
-- Migrating Terraform to a newer provider or module structure.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `tf_files` | ✅ | Terraform files (`.tf`) or directory path |
-| `plan_output` | optional | Output of `terraform plan` to check for unexpected changes |
-| `context` | optional | Cloud provider, environment (dev/staging/prod), compliance requirements |
+Never run `apply`, `destroy`, `import`, or any `state` command that writes unless the user explicitly asks.
 
 ## Procedure
 
-1. **Check module structure** — Verify the module follows standard layout: `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`. Confirm `required_providers` and `required_version` are pinned.
-2. **Security checks**:
-   - Storage: no public S3 buckets, GCS buckets, or Azure blobs unless explicitly intended.
-   - Networking: security groups/NACLs do not allow `0.0.0.0/0` on sensitive ports (22, 3389, DB ports).
-   - IAM: no `*` actions or `*` resources in IAM policies; apply least-privilege.
-   - Encryption: storage and database volumes use encryption at rest; transit uses TLS.
-   - Secrets: no plain-text passwords, keys, or tokens in `.tf` files — use `data "aws_secretsmanager_secret_version"` or equivalent.
-3. **State management** — Confirm remote state backend is configured with state locking (DynamoDB for S3, GCS versioning, etc.). State file must not be stored in the repo.
-4. **Provider and module version pinning** — All providers and module sources must pin exact or constrained versions, not `latest` or unpinned.
-5. **Resource tagging** — Required tags (e.g. `environment`, `team`, `cost-center`) are applied to all taggable resources.
-6. **Naming conventions** — Resource names follow the project's convention (e.g. `<env>-<service>-<resource>`).
-7. **Destroy protection** — Critical resources (databases, state buckets) have `prevent_destroy = true` in their lifecycle block.
-8. **Review `terraform plan` output** (if provided) — Flag unexpected destroy/replace operations, especially for stateful resources.
-9. **Assign severity and produce report** in the output format below.
+1. Run `terraform fmt -check` and `terraform validate`.
+2. Read the plan before the code. Every `destroy` and `-/+` (replace) needs an explanation, above all on databases, disks, buckets, and DNS. Without a plan, say that the review is incomplete.
+3. Check security:
+   - Public access to storage, and `0.0.0.0/0` on SSH, RDP, or database ports.
+   - `*` in IAM actions, resources, or trust policies.
+   - Encryption at rest and in transit.
+   - Secrets: values read through `data` sources or passed as variables are stored **in plain text in the state**, even when marked `sensitive`. Prefer provider-managed secrets such as `manage_master_user_password`, or ephemeral values and write-only arguments (Terraform 1.11+).
+4. Check state: remote, encrypted, restricted access, and locked. For the S3 backend, use `use_lockfile = true` (Terraform 1.10+). DynamoDB locking is deprecated.
+5. Check pinning: `required_version`, provider constraints, a committed `.terraform.lock.hcl`, and modules pinned to a version or commit SHA.
+6. Check protection on stateful resources: `deletion_protection` on the resource itself **and** `prevent_destroy`.
+7. Check tags and names against the project's convention.
 
 ## Output format
 
-````
+```
 ## Summary
-<Brief overview of what the Terraform config provisions>
+<What this provisions or changes>
+
+## Plan
+<n> to add, <n> to change, <n> to destroy. <Explanation of each destroy or replace>
 
 ## Findings
-
-### Critical
-- **[file.tf:line]** <Issue>. **Remediation**: <specific HCL fix>.
-
-### High
-- **[file.tf:line]** <Issue>. **Remediation**: <guidance>.
-
-### Medium / Low
-- **[file.tf:line]** <Issue>. **Remediation**: <guidance>.
-
-## Plan review (if plan provided)
-<Notable changes, unexpected destroys, or confirms LGTM>
-````
-
-## Common pitfalls
-- Do not approve a `terraform apply` that replaces a production database without a verified backup and downtime window.
-- `count = 0` and `for_each = {}` are common ways to disable resources without deleting them — verify intent.
-- Module sources using `git` refs should pin to a tag or commit SHA, not a branch name.
-- `terraform fmt` and `terraform validate` should pass before review; fail fast on formatting issues.
-
-## Examples
-
-### Example 1 — Public S3 bucket
-
-**Input** (HCL):
-```hcl
-resource "aws_s3_bucket_public_access_block" "example" {
-  bucket = aws_s3_bucket.example.id
-  block_public_acls   = false
-  block_public_policy = false
-}
+### Critical / High / Medium / Low
+- **[File:line]** <Issue>. **Fix**: <HCL change>.
 ```
 
-**Finding**:
-````
-### Critical
-- **s3.tf:3-6** S3 public access block is disabled, potentially exposing bucket contents publicly.
-  **Remediation**:
-  ```hcl
-  block_public_acls   = true
-  block_public_policy = true
-  ignore_public_acls  = true
-  restrict_public_buckets = true
-  ```
-````
+## Common pitfalls
+- Setting `count = 0` or `for_each = {}`, or deleting the block, **destroys** the resource. To stop managing it without destroying it, use a `removed` block with `lifecycle { destroy = false }` (Terraform 1.7+).
+- Renaming a resource, or switching from `count` to `for_each`, destroys and recreates it unless you add a `moved` block.
+- `prevent_destroy` stops protecting a resource once its block is deleted, and it does nothing against deletion from the console.
 
-### Example 2 — Missing destroy protection
+## Example
 
 **Input**:
 ```hcl
-resource "aws_rds_instance" "main" {
-  identifier = "prod-db"
-  # no lifecycle block
+resource "aws_db_instance" "main" {
+  identifier          = "prod-db"
+  skip_final_snapshot = true
 }
 ```
 
-**Finding**:
+**Output**:
 ````
 ### High
-- **rds.tf:1** Production RDS instance has no `prevent_destroy` lifecycle rule.
-  **Remediation**:
-  ```hcl
+- **rds.tf:1** The production database can be deleted by one plan, with no final snapshot. **Fix**:
+```hcl
+  deletion_protection       = true
+  skip_final_snapshot       = false
+  final_snapshot_identifier = "prod-db-final"
+
   lifecycle {
     prevent_destroy = true
   }
-  ```
+```
 ````

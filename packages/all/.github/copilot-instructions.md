@@ -35,29 +35,12 @@
 
 ## Skills
 
-Reusable task procedures are stored in `.ai/skills/`. When performing a common task, follow the relevant skill's step-by-step procedure:
-
-| Task | Skill |
-|---|---|
-| Code review / PR audit | `.ai/skills/code-review/SKILL.md` |
-| Debugging a bug or error | `.ai/skills/debugging/SKILL.md` |
-| Writing or improving tests | `.ai/skills/testing/SKILL.md` |
-| Refactoring existing code | `.ai/skills/refactoring/SKILL.md` |
-| Fixing a broken CI/CD pipeline | `.ai/skills/cicd-troubleshooting/SKILL.md` |
-| Security audit | `.ai/skills/security-review/SKILL.md` |
-| API design or review | `.ai/skills/api-design/SKILL.md` |
-| Production incident response | `.ai/skills/incident-response/SKILL.md` |
-| Terraform / IaC review | `.ai/skills/terraform-iac-review/SKILL.md` |
-| Docker hardening | `.ai/skills/docker-container-hardening/SKILL.md` |
-
-To invoke a skill explicitly:
-> "Follow the procedure in `.ai/skills/security-review/SKILL.md` and audit `src/auth/jwt.ts`."
+Procedures for common tasks (code review, debugging, migrations, releases, and more) are in `.claude/skills/`. When a skill matches the task, follow it, including its output format.
 
 ## Output Expectations
 
-When responding to a code-change request, always provide:
+After a code change, report:
 
-1. **Plan** — a short bullet-point plan of what will change and why.
-2. **Changed files** — list every file that will be created or modified.
-3. **Patch / code** — the actual changes in diff or full-file form.
-4. **How to test** — concrete steps (commands, test names, manual steps) to verify correctness.
+1. **What changed and why** — a short summary, with the files involved.
+2. **How it was verified** — the commands you ran and their results. Say so if something was not run.
+3. **What is left** — follow-up work, risks, or decisions for the user.

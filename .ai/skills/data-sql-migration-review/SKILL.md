@@ -1,158 +1,91 @@
 ---
 name: data-sql-migration-review
-description: Review SQL queries, schema changes, data migrations, and rollback plans for correctness, performance, safety, and reversibility before they run in production.
-tags: [database, sql, migration, schema, indexing, query-optimisation, rollback]
-version: 1.0.0
+description: Review SQL queries, schema changes, backfills, and rollback plans for correctness, locking, performance, and reversibility. Use when a change adds or edits a database migration, ALTER TABLE, index, bulk UPDATE or DELETE, or a slow or complex query.
 ---
 
 # Data & SQL Migration Review
 
-## When to use
-- Reviewing a PR that contains new or modified SQL queries.
-- Auditing a schema migration (DDL: `ALTER TABLE`, `CREATE INDEX`, `DROP COLUMN`) before production deployment.
-- Validating a data migration script that transforms or moves existing data.
-- Checking a new ORM model or query builder output for performance issues.
-- Planning a zero-downtime migration strategy for a high-traffic table.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `sql` or `migration` | ✅ | SQL queries, migration files, or ORM model changes to review |
-| `schema` | optional | Current table schema (DDL) for the tables involved |
-| `context` | optional | Database engine (PostgreSQL, MySQL, SQLite, SQL Server), table sizes, expected load |
-| `focus` | optional | Specific concern: `performance`, `safety`, `rollback`, `locking`, `correctness` |
+Lock behaviour below is for PostgreSQL. For other engines, check the documentation for the exact version before stating what a statement locks.
 
 ## Procedure
 
-1. **Understand the intent** — Summarise what the migration or query is trying to achieve (add column, backfill data, create index, change type, etc.).
-2. **Review correctness** — Check for:
-   - Correct `WHERE` clause (avoid unintentional full-table updates/deletes).
-   - Correct JOIN type (INNER vs. LEFT can silently drop rows).
-   - Type mismatch or implicit casting in predicates.
-   - Missing `NOT NULL` constraint with no default on a non-empty table.
-3. **Review performance** — Check for:
-   - Missing index on columns used in `WHERE`, `JOIN ON`, `ORDER BY`, or `GROUP BY`.
-   - Full table scans on large tables.
-   - N+1 query patterns in ORM-generated SQL.
-   - `SELECT *` where a column list should be specified.
-   - Subqueries that could be replaced with JOINs or CTEs for readability and performance.
-4. **Review locking and downtime risk** — Check for DDL that acquires an `ACCESS EXCLUSIVE` lock on PostgreSQL (blocks all reads and writes):
-   - `ADD COLUMN` with a volatile `DEFAULT` or `NOT NULL` without a default (PostgreSQL < 11).
-   - `ADD COLUMN NOT NULL` on a large table (PostgreSQL 11+ is safe for constant defaults).
-   - `ALTER COLUMN TYPE` — always requires a table rewrite.
-   - `CREATE INDEX` without `CONCURRENTLY`.
-   - Recommend zero-downtime alternatives for each locking operation.
-5. **Review rollback plan** — Every destructive migration (`DROP`, `TRUNCATE`, `DELETE`, `ALTER … DROP COLUMN`) must have a documented rollback:
-   - Can the operation be reversed? (DROP is irreversible without a backup.)
-   - Is there a down migration script?
-   - Has a backup been taken immediately before running the migration?
-6. **Review data migration safety** — For scripts that transform or move data:
-   - Does it run in a transaction? (Can it be rolled back atomically?)
-   - Does it handle large tables in batches to avoid long-running transactions and lock contention?
-   - Does it validate row counts before and after?
-   - Is it idempotent (safe to re-run)?
-7. **Review indexes** — Confirm that new indexes are created `CONCURRENTLY` in PostgreSQL, that composite index column order matches query patterns, and that redundant or duplicate indexes are flagged.
-8. **Review constraints** — Check that foreign keys, unique constraints, and check constraints are present where business rules require them.
-9. **Assign severity** to each finding: `critical` (data loss or production outage risk), `high` (significant performance regression or locking), `medium`, `low`.
-10. **Produce the report** in the output format below.
+1. Establish the engine and version, the table sizes, and whether the migration tool wraps each file in a transaction. Severity depends on all three.
+2. Check correctness: `WHERE` clauses, join types that drop rows, implicit casts, and `NOT NULL` columns added to non-empty tables without a default.
+3. Check locking against the table below.
+4. Check the deploy order. Old and new application code both run during a deploy, so use expand → migrate → contract: add the new column, write to both, backfill, switch reads, and drop the old column in a later release.
+5. Check backfills: batched, committed per batch, safe to re-run, row counts checked before and after.
+6. Check rollback: is there a down migration, and does it bring the data back or only the schema?
+7. For slow queries, ask for `EXPLAIN (ANALYZE, BUFFERS)` instead of guessing which index is missing. `ANALYZE` executes the statement, so wrap writes in a transaction and roll back.
+
+## PostgreSQL locking
+
+| Operation | Effect | Safer alternative |
+|---|---|---|
+| `CREATE INDEX` | `SHARE` lock: blocks writes, allows reads | `CREATE INDEX CONCURRENTLY`, outside a transaction. If it fails, drop the `INVALID` index it leaves behind |
+| `ADD COLUMN` with a constant default | Metadata only on 11+; rewrites the table before 11 | — |
+| `ADD COLUMN` with a volatile default, e.g. `gen_random_uuid()` | Rewrites the table under `ACCESS EXCLUSIVE` on every version | Add the column as nullable, set the default, then backfill in batches |
+| `SET NOT NULL` | Scans the table under `ACCESS EXCLUSIVE` | Add `CHECK (col IS NOT NULL) NOT VALID`, then `VALIDATE CONSTRAINT`, then `SET NOT NULL`, which skips the scan on 12+ |
+| `ADD FOREIGN KEY` | Blocks writes on both tables while checking rows | Add it `NOT VALID`, then `VALIDATE CONSTRAINT` separately |
+| `ALTER COLUMN TYPE` | Usually a full rewrite under `ACCESS EXCLUSIVE`. Widening `varchar(n)` or changing it to `text` does not rewrite | New column, backfill, then swap |
+
+Set `lock_timeout` (for example `SET lock_timeout = '5s'`) before any DDL. A statement that only waits for `ACCESS EXCLUSIVE` already blocks every query queued behind it.
+
+Severity: `critical` for data loss or an outage, `high` for blocked traffic or a major slowdown, then `medium` and `low`.
 
 ## Output format
 
-```
+````
 ## Migration summary
-- **Operation type**: DDL / DML / data migration
-- **Tables affected**: <list>
-- **Estimated rows affected**: <n> (if determinable)
-- **Database engine**: <engine + version>
+- **Operation**: DDL / DML / backfill
+- **Tables and size**: <table (rows)>
+- **Engine**: <engine + version>
 
 ## Findings
+### Critical / High / Medium / Low
+- **[File:line]** <Issue and its effect>. **Fix**: <change>.
 
-### Critical
-- **[File:line or query]** <Issue>. **Remediation**: <concrete fix>.
-
-### High
-- **[File:line or query]** <Issue>. **Remediation**: <concrete fix>.
-
-### Medium / Low
-- **[File:line or query]** <Issue>. **Recommendation**: <suggestion>.
-
-## Locking analysis
-| Operation | Lock type | Estimated duration | Zero-downtime alternative |
-|---|---|---|---|
-
-## Rollback plan
-- **Reversible**: yes / no / partial
-- **Down migration**: <present / missing / needed>
-- **Backup required before running**: yes / no
-- **Rollback procedure**: <steps>
+## Rollback
+- **Schema reversible**: yes / no
+- **Data recoverable**: yes / no, and how
 
 ## Recommended execution plan
 ```sql
--- Safe migration steps in order
-<steps>
+<steps in order>
 ```
-```
+````
 
 ## Common pitfalls
-- `ALTER TABLE … ADD COLUMN … DEFAULT <non-constant>` rewrites the entire table on PostgreSQL < 11 — always check the engine version.
-- `CREATE INDEX` without `CONCURRENTLY` blocks writes for the duration of the build on PostgreSQL.
-- Long-running transactions during a data migration hold row locks and can cause deadlocks; always batch in chunks of 1 000–10 000 rows.
-- `DELETE FROM large_table` without a `LIMIT` and `WHERE` clause will lock the table and fill the WAL/binlog.
-- Dropping a column that is still referenced in application code causes a runtime error even after migration — coordinate with the deployment order (code deploy before schema drop).
-- `NOT NULL` constraints added without a default on a non-empty table will fail immediately on most databases.
-- Always test migrations on a production-sized data copy before applying to production.
+- A loop inside a single transaction is not batching: row locks are held, and dead rows are kept, until the final commit.
+- PostgreSQL has no `DELETE ... LIMIT`. Select a batch of keys in a subquery.
+- Test on production-sized data. A migration that is instant on a dev database proves nothing about locking.
 
-## Examples
+## Example
 
-### Example 1 — Missing CONCURRENTLY on index creation
-
-**Input**:
-```sql
-CREATE INDEX idx_orders_user_id ON orders (user_id);
-```
+**Input**: `UPDATE orders SET status = 'legacy' WHERE created_at < '2022-01-01';` on 50 million rows.
 
 **Output**:
-```
-### High
-- **migration_042.sql:3** `CREATE INDEX` without `CONCURRENTLY` will acquire an `ACCESS EXCLUSIVE` lock on `orders`, blocking all reads and writes for the duration of the index build.
-  On a large table this can take minutes and cause a production outage.
-  **Remediation**:
-  ```sql
-  CREATE INDEX CONCURRENTLY idx_orders_user_id ON orders (user_id);
-  ```
-  Note: `CONCURRENTLY` cannot run inside a transaction block; remove `BEGIN`/`COMMIT` wrappers if present.
-```
-
-### Example 2 — Unbatched backfill data migration
-
-**Input**:
-```sql
-UPDATE orders SET status = 'legacy' WHERE created_at < '2022-01-01';
-```
-Table `orders` has 50 million rows.
-
-**Output**:
-```
+````
 ### Critical
-- **backfill.sql:1** Single `UPDATE` on 50M rows will hold row locks for an extended period, fill the transaction log, and risk a production timeout or deadlock.
-  **Remediation**: Run in batches of 10 000 rows with a short sleep between batches:
-  ```sql
-  DO $$
-  DECLARE
-    updated INT;
-  BEGIN
-    LOOP
-      UPDATE orders SET status = 'legacy'
-      WHERE id IN (
-        SELECT id FROM orders
-        WHERE created_at < '2022-01-01' AND status IS DISTINCT FROM 'legacy'
-        LIMIT 10000
-      );
-      GET DIAGNOSTICS updated = ROW_COUNT;
-      EXIT WHEN updated = 0;
-      PERFORM pg_sleep(0.1);
-    END LOOP;
-  END $$;
-  ```
+- **backfill.sql:1** One `UPDATE` holds locks on every matching row until it finishes, bloats the table, and loses all progress if it fails.
+  **Fix**: commit after each batch:
+```sql
+DO $$
+DECLARE
+  updated bigint;
+BEGIN
+  LOOP
+    UPDATE orders SET status = 'legacy'
+    WHERE id IN (
+      SELECT id FROM orders
+      WHERE created_at < '2022-01-01' AND status IS DISTINCT FROM 'legacy'
+      LIMIT 10000
+    );
+    GET DIAGNOSTICS updated = ROW_COUNT;
+    EXIT WHEN updated = 0;
+    COMMIT;  -- releases this batch's locks
+    PERFORM pg_sleep(0.1);
+  END LOOP;
+END $$;
 ```
+  `COMMIT` inside `DO` needs PostgreSQL 11+ and fails inside an outer transaction, so turn off the migration tool's transaction wrapper for this file.
+````

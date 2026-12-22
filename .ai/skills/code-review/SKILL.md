@@ -1,90 +1,55 @@
 ---
 name: code-review
-description: Review a pull request or code diff for correctness, security, test coverage, and maintainability; produce prioritised, actionable feedback with suggested patches.
-tags: [review, quality, security, testing]
-version: 1.0.0
+description: Review a pull request, branch, or diff for correctness, security, test coverage, and maintainability, with prioritised findings and patches. Use when asked to review a PR or diff, check changes before merge, or give feedback on code.
 ---
 
 # Code Review
 
-## When to use
-- Reviewing a pull request before merge.
-- Auditing a diff or patch supplied directly.
-- Running a pre-merge checklist on your own changes.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `diff` or `files` | ✅ | The code change to review (git diff, file paths, or raw code blocks) |
-| `context` | optional | PR description, ticket link, or additional background |
-| `focus` | optional | Specific concern to prioritise (e.g. `security`, `performance`) |
-
 ## Procedure
 
-1. **Summarise the change** — In 2–4 sentences describe *what* changed and *why* (infer from code + context if no description provided).
-2. **Correctness check** — Verify logic, boundary conditions, off-by-one errors, null/undefined handling, and error propagation.
-3. **Security check** — Screen for: injection (SQL, command, XSS), secrets/credentials in code, insecure deserialization, broken auth/authz, SSRF, path traversal, and over-permissive IAM/RBAC.
-4. **Test coverage check** — Confirm new/changed behaviour has tests. Flag missing edge cases, missing error-path tests, and tests that only assert happy paths.
-5. **Maintainability check** — Look for: code duplication, overly large functions, unclear naming, missing error messages, and tight coupling.
-6. **Performance check** (when relevant) — N+1 queries, unbounded loops over large data sets, missing pagination, missing caching headers.
-7. **Assign severity** to each finding: `must-fix`, `should-fix`, or `nice-to-have`.
-8. **Write suggested patches** for any `must-fix` item where the fix is small (≤ 20 lines).
-9. **Produce the review** in the output format below.
+1. Read the diff, the PR description, and any linked issue. Summarise what changed and why.
+2. Read the surrounding code, not just the changed lines. Check the callers of every changed function.
+3. Look for, in this order:
+   - **Correctness**: logic, boundaries, null handling, error paths, concurrency.
+   - **Security**: injection, missing authorisation, secrets, SSRF, path traversal. For a deep audit use `security-review`.
+   - **Tests**: is the new behaviour covered, including its error path? Would the test fail without the change?
+   - **Performance**: N+1 queries, unbounded result sets.
+   - **Maintainability**: duplication, unclear names, departures from the repo's conventions.
+4. Try to disprove each finding before reporting it. Drop it if you cannot name an input or state that triggers it.
+5. Assign severity: `must-fix` (bug, vulnerability, or data loss), `should-fix`, `nice-to-have`.
+6. Include a patch for each `must-fix` whose fix is 20 lines or fewer.
 
 ## Output format
 
 ````
 ## Summary
-<2–4 sentence summary of the change>
+<2–4 sentences>
 
 ## Must-fix
-- [ ] **[File:line]** <Finding>. <Suggested fix or code snippet if small.>
+- [ ] **[File:line]** <Problem and what triggers it>. <Fix>
 
 ## Should-fix
-- [ ] **[File:line]** <Finding>.
+- [ ] **[File:line]** <Finding>
 
 ## Nice-to-have
-- [ ] **[File:line]** <Suggestion>.
+- [ ] **[File:line]** <Suggestion>
 
 ## Suggested patches
 ```diff
-<patch for must-fix items>
+<patch>
 ```
 ````
 
-If there are no findings in a category, omit that section.
+Omit empty sections. If there are no findings, say so plainly.
 
 ## Common pitfalls
-- Do not flag style nits as `must-fix`; use `nice-to-have` for purely cosmetic issues.
-- When the diff is large (> 500 lines), focus on security and correctness first; note that a full review was not possible.
-- Avoid suggesting rewrites of entire files; keep suggestions incremental.
-- If context is missing, ask one clarifying question before proceeding.
+- Style is never `must-fix`. Leave it out if a formatter or linter covers it.
+- If the diff is too large to review fully, say which files you did not review.
+- Do not propose rewriting whole files.
 
-## Examples
+## Example
 
-### Example 1 — SQL injection
-
-**Input** (Python diff):
-```diff
-+def get_user(username):
-+    query = f"SELECT * FROM users WHERE name = '{username}'"
-+    return db.execute(query)
-```
-
-**Output**:
-```
-## Summary
-Adds a `get_user` helper that queries the users table by name.
-
-## Must-fix
-- [ ] **db.py:3** SQL injection: `username` is interpolated directly into the query string.
-  Use a parameterised query instead: `db.execute("SELECT * FROM users WHERE name = ?", (username,))`
-```
-
-### Example 2 — Missing error handling
-
-**Input** (TypeScript diff):
+**Input**:
 ```diff
 +const data = await fetch(url).then(r => r.json());
 ```
@@ -92,6 +57,6 @@ Adds a `get_user` helper that queries the users table by name.
 **Output**:
 ```
 ## Must-fix
-- [ ] **api.ts:12** No error handling: if `fetch` fails or the response is non-2xx, the error is swallowed.
-  Wrap in try/catch and check `response.ok` before calling `.json()`.
+- [ ] **api.ts:12** HTTP errors are treated as success: `fetch` only rejects on network failure, so a 500 with a JSON body is returned as `data`.
+  Check `response.ok` and throw before calling `.json()`.
 ```

@@ -1,123 +1,59 @@
 ---
 name: testing
-description: Design and generate a comprehensive test suite (unit, integration, and E2E) for a given piece of code, ensuring high coverage of happy paths, error paths, and edge cases.
-tags: [testing, quality, coverage, tdd]
-version: 1.0.0
+description: Design and write unit, integration, or end-to-end tests, or find gaps in an existing test suite. Use when asked to write or improve tests, raise coverage, add a regression test, or set up testing for a project.
 ---
 
 # Testing
 
-## When to use
-- Adding tests to a new feature before or after implementation.
-- Improving test coverage for an under-tested module.
-- Reviewing an existing test suite for gaps.
-- Setting up testing infrastructure for a new service.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `code` | ✅ | Function, class, module, or service to test |
-| `language` | ✅ | Runtime/language (e.g. TypeScript/Jest, Python/pytest, Go/testing, .NET/xunit) |
-| `test_type` | optional | `unit`, `integration`, `e2e`, or `all` (default: `unit`) |
-| `existing_tests` | optional | Current test file(s) to extend rather than replace |
-
 ## Procedure
 
-1. **Identify public surface** — List all public functions, methods, endpoints, or components to test.
-2. **Map test cases** — For each item in the surface, enumerate:
-   - Happy path (valid input → expected output).
-   - Error paths (invalid input, missing fields, wrong types).
-   - Boundary values (empty string, zero, max int, null, very large input).
-   - Concurrent/async cases (if applicable).
-3. **Select test type** — Choose unit, integration, or E2E based on what is asked, defaulting to unit.
-4. **Write test file** — Generate tests using the project's existing framework (detect from `package.json`, `pyproject.toml`, `go.mod`, `*.csproj`).
-   - Name tests descriptively: `should <do X> when <condition>`.
-   - Use `Arrange / Act / Assert` structure.
-   - Mock/stub external I/O (DB, HTTP, filesystem) for unit tests.
-5. **Calculate expected coverage** — Estimate branch coverage; flag any branches not covered and explain why.
-6. **Add missing test utilities** — If fixtures, factories, or helpers are needed, generate them.
-7. **Provide run command** — State the exact command to run the new tests.
+1. Read two or three existing test files, and follow their framework, naming, location, and helpers.
+2. List the behaviours to test: the normal case, each error path, boundaries (empty, zero, null, maximum, duplicate), and concurrency or time where relevant.
+3. Choose the lowest level that can catch the bug. Logic belongs in unit tests; queries, serialisation, and wiring belong in integration tests against a real database or container. Keep E2E for a few critical journeys.
+4. Write the tests as Arrange / Act / Assert, with one behaviour per test.
+5. Run them. Then break the code on purpose, or revert the fix, and confirm that the right test fails.
+6. If a test exposes a real bug, report it. Do not change the assertion to match the wrong behaviour.
 
 ## Output format
 
 ````
 ## Test plan
-<Bullet list of test cases organised by function/method>
+- <Behaviour>: <level>
 
-## Test file
+## Tests
 ```<language>
-<complete test file or additions to existing file>
+<test code>
 ```
 
-## Coverage estimate
-<Estimated line/branch coverage and any uncovered branches>
+## Result
+<Command run, pass / fail counts, and measured coverage if the project tracks it>
 
-## Run command
-```bash
-<command to run the tests>
-```
+## Not covered
+- <Behaviour, and why>
 ````
 
 ## Common pitfalls
-- Do not test implementation details (private methods, internal state); test observable behaviour.
-- Do not write tests that always pass (tautologies like `assert result == result`).
-- For async code, ensure tests await properly; do not fire-and-forget.
-- Avoid shared mutable state between tests; each test should be independent.
-- Integration tests should use a test database/container, never production data.
+- Mock at the edge (HTTP, clock, email). Mocking your own modules tests the mocks.
+- Never estimate coverage. Measure it, or leave it out.
+- Inject the clock and random seed. Do not use `sleep` to wait for async work.
+- Tests must pass in any order and never touch production data.
 
-## Examples
-
-### Example 1 — Python unit test (pytest)
+## Example
 
 **Input**: `def divide(a: float, b: float) -> float` in `math_utils.py`
 
 **Output**:
 ```python
-# tests/test_math_utils.py
 import pytest
 from math_utils import divide
 
 def test_divide_returns_quotient():
-    assert divide(10, 2) == 5.0
+    assert divide(10, 4) == 2.5
 
-def test_divide_raises_on_zero_divisor():
-    with pytest.raises(ZeroDivisionError):
-        divide(10, 0)
-
-def test_divide_negative_numbers():
+def test_divide_keeps_sign():
     assert divide(-6, 2) == -3.0
 
-def test_divide_float_inputs():
-    assert divide(1, 3) == pytest.approx(0.333, rel=1e-2)
+def test_divide_by_zero_raises():
+    with pytest.raises(ZeroDivisionError):
+        divide(1, 0)
 ```
-
-Run: `pytest tests/test_math_utils.py -v`
-
-### Example 2 — TypeScript unit test (Jest)
-
-**Input**: `async function fetchUser(id: string): Promise<User>` in `userService.ts`
-
-**Output**:
-```typescript
-// src/userService.test.ts
-import { fetchUser } from './userService';
-import { db } from './db';
-
-jest.mock('./db');
-
-describe('fetchUser', () => {
-  it('should return user when found', async () => {
-    (db.findById as jest.Mock).mockResolvedValue({ id: '1', name: 'Alice' });
-    const user = await fetchUser('1');
-    expect(user).toEqual({ id: '1', name: 'Alice' });
-  });
-
-  it('should throw NotFoundError when user does not exist', async () => {
-    (db.findById as jest.Mock).mockResolvedValue(null);
-    await expect(fetchUser('999')).rejects.toThrow('User not found');
-  });
-});
-```
-
-Run: `npx jest src/userService.test.ts`

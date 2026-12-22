@@ -1,189 +1,70 @@
 ---
 name: documentation-adr-writer
-description: Write, update, or review technical documentation and Architecture Decision Records (ADRs); ensure content is clear, complete, and consistent with the codebase and project conventions.
-tags: [documentation, adr, readme, runbook, technical-writing, decisions]
-version: 1.0.0
+description: Write, update, or review READMEs, runbooks, and Architecture Decision Records (ADRs) so they match the codebase. Use when asked to document something, record a technical decision, write a README or runbook, or fix outdated docs.
 ---
 
 # Documentation & ADR Writer
 
-## When to use
-- Writing a new ADR to record an important architecture or technology decision.
-- Reviewing or updating an existing ADR that is stale or incomplete.
-- Writing or improving a `README.md`, runbook, or onboarding guide.
-- Ensuring a module's inline documentation (docstrings, JSDoc, OpenAPI descriptions) is consistent and complete.
-- Generating documentation from code when none exists.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `type` | ✅ | Document type: `adr`, `readme`, `runbook`, `inline-docs`, `api-docs` |
-| `content` | ✅ | Code, existing draft, or topic to document |
-| `context` | optional | Project name, audience, existing doc conventions, related ADR numbers |
-| `decision` | optional (for ADR) | The specific decision to record (title, options considered, rationale) |
-
 ## Procedure
 
-### For ADRs
+### ADR
+1. Find the existing ADR folder (`docs/adr/`, `adr/`, or similar). Copy its format and use the next number.
+2. Get the real reasons from the user, the issue, or the PR. Never invent a rationale, benchmark, or rejected alternative. Mark gaps as `TBD`.
+3. Write the ADR with the template below.
+4. Do not rewrite an accepted ADR. Write a new one and set the old one's status to `Superseded by ADR-<n>`.
 
-1. **Assign an ADR number** — Use the next sequential number in the `docs/adr/` or `adr/` directory (e.g. `ADR-0042`).
-2. **Capture the context** — Describe the forces at play: the problem, constraints, non-goals, and why a decision is needed now.
-3. **List the options considered** — At least 2–3 alternatives with a brief description of each.
-4. **State the decision** — One clear, unambiguous sentence starting with "We will …".
-5. **Document the rationale** — Explain *why* the chosen option is preferred over the alternatives. Reference data, benchmarks, or team constraints.
-6. **Record consequences** — List both positive outcomes and trade-offs or risks accepted.
-7. **Set status** — `Proposed`, `Accepted`, `Deprecated`, or `Superseded by ADR-XXXX`.
-8. **Link related ADRs** — Reference any prior decisions this supersedes or depends on.
-
-### For README / runbook / inline docs
-
-1. **Identify the audience** — Developer, operator, end user, or new contributor.
-2. **Structure the document** — Use the appropriate template for the document type (see output format).
-3. **Write for the audience's mental model** — Use active voice, concrete examples, and avoid jargon not defined in the same document.
-4. **Validate completeness** — Check that "How to run", "How to test", "How to deploy", and "How to troubleshoot" are all answered where relevant.
-5. **Add code examples** — Every command in a README must be runnable as written; every code snippet must be syntactically correct.
-6. **Check for staleness** — Verify that referenced file paths, commands, and version numbers match the current codebase.
+### README, runbook, or guide
+1. Decide who the reader is and what they need to do.
+2. Take commands, paths, variables, and versions from the code, not from the old docs.
+3. Run every command you document. List the ones you could not run.
+4. Link to the authoritative source (OpenAPI spec, config file) instead of copying it.
 
 ## Output format
 
-### ADR
+ADR:
 
 ```markdown
 # ADR-<number>: <Title>
 
 **Date**: <YYYY-MM-DD>
 **Status**: Proposed | Accepted | Deprecated | Superseded by ADR-<n>
-**Deciders**: <team or individuals>
+**Deciders**: <people or team>
 
 ## Context
-<Problem, forces, constraints, and why a decision is needed>
+<Problem and constraints; why a decision is needed now>
 
 ## Options considered
-
-### Option 1: <Name>
-<Brief description, pros, cons>
-
-### Option 2: <Name>
-<Brief description, pros, cons>
-
-### Option 3: <Name> *(chosen)*
-<Brief description, pros, cons>
+### <Option>
+<Pros and cons>
 
 ## Decision
-We will <chosen approach>.
-
-## Rationale
-<Why this option is preferred; data, benchmarks, or constraints that drove the decision>
+We will <chosen approach>, because <main reason>.
 
 ## Consequences
-**Positive:**
-- <outcome>
-
-**Negative / trade-offs:**
-- <trade-off accepted>
-
-## Related decisions
-- ADR-<n>: <title>
+**Positive**: <outcomes>
+**Negative**: <trade-offs accepted>
 ```
 
-### README (minimal structure)
+README sections, in order: one-sentence description, requirements, installation, usage, configuration (table of variables), development, licence. Leave out any that do not apply.
 
+Runbook: symptom, how to confirm it, steps to fix, how to verify, who to escalate to.
+
+## Example
+
+**Input**: "Record that we chose Kafka over RabbitMQ because the audit service has to replay events."
+
+**Output** (excerpt):
 ```markdown
-# <Project Name>
+# ADR-0007: Use Kafka for domain events
 
-> <One-sentence description>
-
-## Requirements
-- <runtime / tool> `>=<version>`
-
-## Installation
-```bash
-<install command>
-```
-
-## Usage
-```bash
-<run command>
-```
-
-## Configuration
-| Variable | Default | Description |
-|---|---|---|
-
-## Development
-```bash
-<test / lint / build commands>
-```
-
-## Contributing
-<Link to CONTRIBUTING.md or brief instructions>
-
-## Licence
-<Licence name and link>
-```
-
-## Common pitfalls
-- ADRs should record *why*, not just *what* — the rationale is the most valuable part and the most commonly omitted.
-- Never delete or modify an accepted ADR retroactively; instead, create a new ADR that supersedes it.
-- README commands that are not tested against the actual repo will quickly become stale — prefer scripts or `make` targets that are also used in CI.
-- Avoid documenting implementation details that change frequently; document the interface and behaviour instead.
-- Do not duplicate content that already exists in code comments or OpenAPI specs — link to the authoritative source.
-- Use relative links in Markdown (`./docs/adr/`) rather than absolute URLs to keep docs portable.
-
-## Examples
-
-### Example 1 — ADR for choosing a message queue
-
-**Input**: Team is deciding between RabbitMQ and Kafka for an event-driven service.
-
-**Output**:
-```markdown
-# ADR-0007: Event Streaming — Kafka over RabbitMQ
-
-**Date**: 2025-03-12
-**Status**: Accepted
-**Deciders**: Platform team
+**Status**: Proposed
 
 ## Context
-OrderService needs to publish domain events consumed by 4 downstream services.
-Current volume: ~500 events/s with spikes to 5 000 events/s.
-We need durable, replayable events for audit and recovery.
-
-## Options considered
-
-### Option 1: RabbitMQ
-Mature, simple routing model. Does not natively support log retention or replay.
-Requires separate tooling for event sourcing.
-
-### Option 2: Kafka *(chosen)*
-Distributed log with configurable retention. Supports replay, consumer groups, and scales horizontally.
-Higher operational complexity; requires a team to own the cluster or use a managed service.
+The audit service must be able to replay past domain events.
 
 ## Decision
-We will use Apache Kafka (managed via Confluent Cloud) for domain event streaming.
-
-## Rationale
-Replay capability is a hard requirement for the audit service.
-At 5 000 events/s peak, Kafka's throughput headroom is far larger than RabbitMQ's.
-Confluent Cloud removes the operational burden.
+We will use Kafka, because replay from a retained log is a hard requirement and RabbitMQ's classic queues delete messages once they are consumed.
 
 ## Consequences
-**Positive:**
-- Events are replayable for up to 7 days.
-- Consumer groups allow independent service scaling.
-
-**Negative / trade-offs:**
-- Monthly cost of ~$200 for Confluent Cloud basic tier.
-- Developers must learn Kafka consumer group semantics.
+**Negative**: more to operate than RabbitMQ. Hosting (managed or self-run): TBD.
 ```
-
-### Example 2 — Updating a stale README command
-
-**Input** (existing README):
-```bash
-npm run start:dev
-```
-Script no longer exists; correct command is `npm run dev`.
-
-**Output**: Replace `npm run start:dev` with `npm run dev` and verify the command in `package.json` before committing.

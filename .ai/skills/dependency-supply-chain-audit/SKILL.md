@@ -1,132 +1,64 @@
 ---
 name: dependency-supply-chain-audit
-description: Audit project dependencies for known vulnerabilities, outdated packages, insecure pinning, licence risks, and software supply-chain threats; produce an actionable remediation plan.
-tags: [security, dependencies, supply-chain, sbom, sca, licences, vulnerability]
-version: 1.0.0
+description: Audit project dependencies for known vulnerabilities, unpinned versions, licence risks, and supply-chain threats, and generate an SBOM. Use before a release, when adding a new package, after a CVE or compromised-package report, or when asked about npm audit, pip-audit, or licences.
 ---
 
 # Dependency & Supply Chain Audit
 
-## When to use
-- Before a production release or major version bump.
-- After a public supply-chain incident (e.g. a compromised package in your dependency tree).
-- Running a periodic security sweep (recommended: at least monthly).
-- When onboarding a new open-source library or third-party SDK.
-- As part of a compliance or security audit requiring an SBOM.
-
-## Inputs
-
-| Parameter | Required | Description |
-|---|---|---|
-| `manifest` | ✅ | Dependency manifest file(s): `package.json`, `requirements.txt`, `go.mod`, `*.csproj`, `pom.xml`, `Gemfile`, etc. |
-| `lockfile` | optional | Lock file (`package-lock.json`, `yarn.lock`, `poetry.lock`, `Pipfile.lock`, etc.) |
-| `context` | optional | Ecosystem, runtime version, deployment environment (cloud, on-prem, air-gapped) |
-| `focus` | optional | Specific concern: `vulnerabilities`, `licences`, `pinning`, `sbom`, `typosquatting` |
-
 ## Procedure
 
-1. **Inventory dependencies** — List all direct and transitive dependencies with their declared versions. Note whether a lockfile is present and up-to-date.
-2. **Check version pinning** — Verify dependencies are pinned to exact versions or commit SHAs in the lockfile. Flag ranges (`^`, `~`, `>=`) that could pull in unreviewed updates.
-3. **Scan for known vulnerabilities** — Run the ecosystem's SCA tool:
-   - Node.js: `npm audit` / `yarn audit`
-   - Python: `pip-audit` or `safety check`
-   - Go: `govulncheck ./...`
-   - .NET: `dotnet list package --vulnerable`
-   - Java: `mvn dependency-check:check` (OWASP)
-   - Ruby: `bundle audit`
-   - Generic: `trivy fs .` or `grype .`
-4. **Check for outdated packages** — Identify packages that are multiple major versions behind their latest release; flag those with active CVEs in older versions.
-5. **Assess licence risk** — Catalogue licences for all direct dependencies. Flag:
-   - GPL/AGPL/LGPL (copyleft) in a proprietary product.
-   - Unlicensed or custom-licence packages.
-   - Dual-licensed packages where the commercial restriction may apply.
-6. **Check for typosquatting and suspicious packages** — Look for packages with names very similar to popular packages, very few downloads, or recently published with a sudden spike in usage.
-7. **Review CI/CD supply chain** — Check GitHub Actions, Docker base images, and build-time scripts for:
-   - Actions pinned to a full commit SHA (`uses: actions/checkout@abc1234`).
-   - Base images tagged with a digest (`FROM node:20@sha256:...`).
-   - Use of `curl | bash` or untrusted script sources in CI.
-8. **Generate SBOM** (if requested) — Produce a CycloneDX or SPDX SBOM:
-   ```bash
-   # CycloneDX for Node
-   npx @cyclonedx/cyclonedx-npm --output sbom.json
-   # Syft (generic)
-   syft . -o spdx-json > sbom.spdx.json
-   ```
-9. **Assign severity** to each finding: `critical` (actively exploited CVE or GPL in proprietary code), `high` (high-CVSS CVE, unpinned lockfile in production), `medium`, `low`.
-10. **Produce the report** in the output format below.
+1. Find the manifests and lockfiles. A missing or uncommitted lockfile is a finding in itself.
+2. Read the **resolved** version from the lockfile. `^4.17.0` in a manifest does not tell you what is installed.
+3. Run the scanner for the ecosystem:
+
+   | Ecosystem | Command |
+   |---|---|
+   | npm / Yarn 2+ / pnpm | `npm audit` / `yarn npm audit` / `pnpm audit` |
+   | Python | `pip-audit` |
+   | Go | `govulncheck ./...` |
+   | .NET | `dotnet list package --vulnerable --include-transitive` |
+   | Java (Maven) | `mvn org.owasp:dependency-check-maven:check` |
+   | Ruby | `bundle audit check --update` |
+   | Mixed, or container images | `trivy fs .` / `trivy image <image>` |
+
+4. For each hit, check whether the vulnerable function is reachable and whether the package ships to production. Take the CVE description from the advisory, never from memory.
+5. For new or unfamiliar packages, confirm the exact name exists in the right registry and links to the expected source repository. A referenced name that nobody has registered is a serious finding, because anyone can claim it.
+6. Check licences against how the product is distributed. Copyleft obligations differ between SaaS (AGPL matters most), shipped binaries (GPL), and dynamic linking (LGPL). Flag these for a human decision; do not give a legal verdict.
+7. Check CI and Docker: actions pinned to a full commit SHA, base images pinned to a digest, and no `curl | bash` from unpinned URLs.
+8. If asked for an SBOM: `syft . -o spdx-json=sbom.spdx.json`.
+
+Severity: `critical` if exploited in the wild or reachable from untrusted input, `high` for a high CVSS score in production code, then `medium` and `low` (including dev-only packages).
 
 ## Output format
 
 ```
-## Dependency inventory summary
-- **Total direct**: <n>
-- **Total transitive**: <n> (if determinable)
-- **Lockfile present**: yes / no
-- **Scan tool(s) used**: <tools>
+## Inventory
+- **Lockfile**: present / missing
+- **Scanners run**: <tool and version, or why not run>
 
 ## Findings
+### Critical / High / Medium / Low
+- **[package@resolved-version]** <CVE and effect>. Reachable: yes / no / unknown. **Fix**: upgrade to `<version>`.
 
-### Critical
-- **[Package@version]** <CVE or issue>. **Remediation**: upgrade to `<safe-version>` or replace with `<alternative>`.
+## Licence questions
+| Package | Licence | Why it matters here |
+|---|---|---|
 
-### High
-- **[Package@version]** <Issue>. **Remediation**: <action>.
-
-### Medium / Low
-- **[Package@version]** <Issue>. **Remediation**: <action>.
-
-## Licence risk summary
-| Package | Licence | Risk | Action |
-|---|---|---|---|
-
-## Pinning gaps
-| File | Line | Current | Recommended |
-|---|---|---|---|
-
-## CI/CD supply chain findings
-- <Finding with file and line>
-
-## SBOM
-<Path to generated SBOM file, or "not generated">
-
-## Recommended scan commands
-```bash
-<commands to reproduce the scan>
-```
+## CI and image pinning
+- **[File:line]** <Finding>
 ```
 
 ## Common pitfalls
-- Transitive vulnerabilities are often higher risk than direct ones — do not skip them.
-- A lockfile with unpinned ranges in the manifest can still introduce drift between `npm install` runs if the lockfile is not committed.
-- Licence risk depends on *how* the package is used (bundled vs. linked, SAAS vs. distributed binary) — note the usage context.
-- Do not rely on a single SCA tool; different tools have different CVE database coverage.
-- GitHub Actions that use `uses: org/action@main` are vulnerable to branch-takeover; always pin to a SHA.
-- Removing a vulnerable package is safer than suppressing the alert if an alternative exists.
+- `npm audit fix --force` can install breaking major versions. Review each upgrade.
+- For a vulnerable transitive package, upgrade the parent first. Use `overrides` or `resolutions` only as a temporary measure.
 
-## Examples
+## Example
 
-### Example 1 — Critical CVE in a direct dependency
-
-**Input** (`package.json` with `"lodash": "^4.17.0"`)
+**Input**: `package-lock.json` resolves `lodash` to `4.17.20`.
 
 **Output**:
 ```
-### Critical
-- **lodash@4.17.0** CVE-2021-23337 (CVSS 7.2): prototype pollution via `_.merge`.
-  **Remediation**: Upgrade to `lodash@4.17.21` (patched). Run `npm update lodash`.
-```
-
-### Example 2 — Unpinned GitHub Action
-
-**Input** (`.github/workflows/ci.yml`):
-```yaml
-- uses: actions/checkout@v4
-```
-
-**Output**:
-```
-## CI/CD supply chain findings
-- **.github/workflows/ci.yml:12** `actions/checkout` is pinned to a mutable tag `v4`.
-  A tag can be moved to a different (potentially malicious) commit.
-  **Remediation**: Pin to the full SHA: `uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2`
+### High
+- **lodash@4.17.20** CVE-2021-23337: command injection through `_.template`. Reachable: no, `_.template` is not used in `src/`.
+  **Fix**: upgrade to `4.17.21`.
 ```

@@ -9,9 +9,9 @@
 #   --force            Overwrite existing playbook files. Project-owned files
 #                      (see PROJECT_OWNED below) are never overwritten.
 #
-# Skills are always installed, whatever the package. Their single source is
-# .ai/skills/ in this repo; they are copied to the folders agents actually scan
-# (see SKILL_TARGETS below).
+# Skills and agents are always installed, whatever the package. Their single
+# source is .ai/skills/ and .ai/agents/ in this repo; they are copied to the
+# folders each tool actually scans (see SKILL_TARGETS and AGENT_TARGETS below).
 
 set -euo pipefail
 
@@ -25,6 +25,13 @@ PROJECT_OWNED=(
 SKILL_TARGETS=(
   ".claude/skills"
   ".kiro/skills"
+)
+
+# <folder>:<file extension>, for Claude Code, GitHub Copilot, and Kiro.
+AGENT_TARGETS=(
+  ".claude/agents:.md"
+  ".github/agents:.agent.md"
+  ".kiro/agents:.md"
 )
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -112,6 +119,14 @@ for skill_target in "${SKILL_TARGETS[@]}"; do
   while IFS= read -r -d '' src_file; do
     install_file "$src_file" "$skill_target/${src_file#"$SKILLS_DIR"/}"
   done < <(find "$SKILLS_DIR" -mindepth 2 -type f -print0)
+done
+
+for agent_target in "${AGENT_TARGETS[@]}"; do
+  agent_dir="${agent_target%%:*}"
+  echo "Installing agents into $agent_dir/ ..."
+  for src_file in "$PLAYBOOK_ROOT"/.ai/agents/*.md; do
+    install_file "$src_file" "$agent_dir/$(basename "$src_file" .md)${agent_target#*:}"
+  done
 done
 
 if [[ -d "$TARGET_DIR/.ai/skills" && "$TARGET_DIR" != "$PLAYBOOK_ROOT" ]]; then

@@ -5,6 +5,7 @@ Reusable AI instructions and skills to install into your repositories:
 - GitHub Copilot repository instructions (`.github/`)
 - AWS Kiro steering and MCP settings (`.kiro/`)
 - A library of [Agent Skills](https://agentskills.io) for GitHub Copilot, Claude Code, and Kiro
+- Custom agents for the same three tools
 
 ## Install into a target repository
 
@@ -34,6 +35,9 @@ Then fill in `.kiro/steering/project.md`. It is a template, and Kiro reads it in
 | `.kiro/settings/mcp.json` | Kiro | Never overwritten; yours to edit |
 | `.claude/skills/` | GitHub Copilot, Claude Code | Overwritten with `--force` |
 | `.kiro/skills/` | Kiro | Overwritten with `--force` |
+| `.claude/agents/` | Claude Code | Overwritten with `--force` |
+| `.github/agents/` | GitHub Copilot | Overwritten with `--force` |
+| `.kiro/agents/` | Kiro | Overwritten with `--force` |
 
 The MCP servers need `npx` (Node.js) and `uvx` ([uv](https://docs.astral.sh/uv/)) on your machine.
 
@@ -74,9 +78,21 @@ Agents choose a skill from its `description`, so no extra wiring is needed. You 
 
 See [`.ai/skills/README.md`](.ai/skills/README.md) to write or change a skill.
 
+## Agents
+
+A skill is a procedure any session can follow. An agent is a separate role with its own instructions that you start on purpose.
+
+| Agent | What it does |
+|---|---|
+| [`bolt`](.ai/agents/bolt.md) | Finds and implements one small, measurable performance improvement, then opens a PR |
+
+Start it by name, for example "Use the bolt agent on this repo", or pick it in the agent list in Copilot or Kiro. Bolt keeps its learnings in `.jules/bolt.md` in the target repo.
+
+To add an agent, create `.ai/agents/<name>.md` with `name` and `description` in the frontmatter, and add a row to the table above.
+
 ## Development
 
-`.ai/skills/` is the only place to edit skills; the installer makes the copies. Check your changes with:
+`.ai/skills/` and `.ai/agents/` are the only places to edit skills and agents; the installer makes the copies. Check your changes with:
 
 ```bash
 python3 scripts/validate.py
